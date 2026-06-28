@@ -1,0 +1,9 @@
+yt-dlp.exe
+ffmpeg.exe
+ffplay.exe
+ffprobe.exe
+node_modules/
+public/download_*
+*.mp4
+*.mp3
+*.m4a

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scratch YT Downloader</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .container { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); text-align: center; max-width: 450px; width: 100%; }
+        input[type="text"] { width: 90%; padding: 12px; margin: 15px 0; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
+        select { padding: 10px; margin-bottom: 20px; border-radius: 6px; width: 50%; font-size: 14px; }
+        button { background-color: #ff0000; color: white; border: none; padding: 12px 24px; font-size: 16px; font-weight: bold; border-radius: 6px; cursor: pointer; width: 50%; margin: 5px; }
+        button:hover { background-color: #cc0000; }
+        #cancelBtn { background-color: #222; display: none; }
+        #cancelBtn:hover { background-color: #444; }
+        #status { margin-top: 15px; color: #555; font-size: 14px; }
+        
+        .progress-container { display: none; margin-top: 20px; text-align: left; }
+        .progress-bar-bg { background-color: #e0e0e0; border-radius: 6px; width: 100%; height: 12px; overflow: hidden; margin-bottom: 8px; }
+        .progress-bar-fill { background-color: #00cc66; width: 0%; height: 100%; transition: width 0.2s ease; }
+        .stats { display: flex; justify-content: space-between; font-size: 13px; color: #666; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2>YouTube Downloader</h2>
+    <p>Convert YouTube links to video or audio easily</p>
+    <input type="text" id="videoUrl" placeholder="Paste YouTube link here..." required><br>
+    <select id="format">
+        <option value="mp4">Video (MP4)</option>
+        <option value="mp3">Audio (MP3)</option>
+    </select><br>
+    
+    <button id="downloadBtn">Download</button>
+    <button id="cancelBtn">Cancel Download</button>
+    
+    <div id="status"></div>
+
+    <div class="progress-container" id="progressContainer">
+        <div class="progress-bar-bg">
+            <div class="progress-bar-fill" id="progressBarFill"></div>
+        </div>
+        <div class="stats">
+            <span id="percentText">0%</span>
+            <span id="sizeText">0 MB / 0 MB</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    let progressInterval;
+
+    function showDownloadingState() {
+        document.getElementById('downloadBtn').style.display = "none";
+        document.getElementById('cancelBtn').style.display = "inline-block";
+    }
+
+    function showReadyState(message) {
+        clearInterval(progressInterval);
+        document.getElementById('status').innerText = message;
+        document.getElementById('cancelBtn').style.display = "none";
+        document.getElementById('downloadBtn').style.display = "inline-block";
+    }
+
+    document.getElementById('downloadBtn').addEventListener('click', async () => {
+        const url = document.getElementById('videoUrl').value;
+        const format = document.getElementById('format').value;
+        const statusDiv = document.getElementById('status');
+        const progressContainer = document.getElementById('progressContainer');
+        const barFill = document.getElementById('progressBarFill');
+        const percentText = document.getElementById('percentText');
+        const sizeText = document.getElementById('sizeText');
+
+        if (!url) { statusDiv.innerText = "⚠️ Enter a link first."; return; }
+        
+        statusDiv.innerText = "⏳ Initializing download engine...";
+        progressContainer.style.display = "block";
+        barFill.style.width = "0%";
+        percentText.innerText = "0%";
+        sizeText.innerText = "Connecting...";
+        
+        showDownloadingState();
+
+        progressInterval = setInterval(async () => {
+            try {
+                const res = await fetch('/progress');
+                const data = await res.json();
+                if (data.percent) {
+                    barFill.style.width = data.percent + '%';
+                    percentText.innerText = data.percent + '%';
+                    sizeText.innerText = `${data.downloaded} of ${data.total}`;
+                    statusDiv.innerText = "⚡ Downloading streams...";
+                }
+            } catch (e) {}
+        }, 500);
+
+        try {
+            const response = await fetch('/download', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url, format })
+            });
+            
+            const data = await response.json();
+            
+            if (response.status === 499) {
+                showReadyState("🛑 Download canceled by user.");
+                return;
+            }
+            
+            if (!response.ok || !data.downloadUrl) throw new Error();
+            
+            showReadyState("✅ Saving file to device...");
+            
+            const fileResponse = await fetch(data.downloadUrl);
+            const blob = await fileResponse.blob();
+            const downloadUrl = window.URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = downloadUrl;
+            const fileExt = format === 'mp3' ? 'mp3' : 'mp4';
+            a.download = `youtube_file.${fileExt}`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            
+            statusDiv.innerText = "✅ Download complete!";
+            barFill.style.width = '100%';
+            percentText.innerText = '100%';
+        } catch (error) {
+            showReadyState("❌ Error processing download.");
+        }
+    });
+
+    document.getElementById('cancelBtn').addEventListener('click', async () => {
+        document.getElementById('status').innerText = "⏳ Killing active tasks...";
+        await fetch('/cancel', { method: 'POST' });
+    });
+</script>
+</body>
+</html>
